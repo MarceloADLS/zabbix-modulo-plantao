@@ -2,14 +2,12 @@
 
 namespace Modules\Plantao\Actions;
 
-use CController,
+use CControllerResponseFatal,
     CMessageHelper;
 
-class PhonesSave extends CController {
+class PhonesSave extends PlantaoBase {
 
-    public function init(): void {
-        $this->disableCsrfValidation();
-    }
+    // Sem disableCsrfValidation(): o frontend valida o _csrf_token gerado para 'phones.save'.
 
     protected function checkInput(): bool {
         $fields = [
@@ -17,28 +15,63 @@ class PhonesSave extends CController {
             'usrgrpid' => 'required|db usrgrp.usrgrpid',
             'phone'    => 'string'
         ];
-        return $this->validateInput($fields);
-    }
 
-    public function checkPermissions(): bool {
-        return ($this->getUserType() >= USER_TYPE_ZABBIX_ADMIN);
+        $ret = $this->validateInput($fields);
+
+        if (!$ret) {
+            $this->setResponse(new CControllerResponseFatal());
+        }
+
+        return $ret;
     }
 
     protected function doAction(): void {
-        $userid = $this->getInput('userid');
-        $usrgrpid = $this->getInput('usrgrpid');
-        $phone = $this->getInput('phone', '');
+        $userid = (string) $this->getInput('userid');
+        $usrgrpid = (string) $this->getInput('usrgrpid');
+        $phone = trim($this->getInput('phone', ''));
 
-        DBexecute(
-            'INSERT INTO module_plantao_phones (userid, phone) VALUES (' . $userid . ', ' . zbx_dbstr($phone) . ') ' .
-            'ON CONFLICT (userid) DO UPDATE SET phone = EXCLUDED.phone'
-        );
+        // O time já foi validado em checkPermissions(); aqui garantimos que o usuário pertence a ele.
+        if (!$this->isGroupMember($userid, $usrgrpid)) {
+            CMessageHelper::setErrorTitle('O usuário informado não é membro do time selecionado.');
+            $this->redirectTo('phones.list', ['usrgrpid' => $usrgrpid]);
+            return;
+        }
 
-        // Adiciona a mensagem de sucesso na sessão nativa do Zabbix
-        CMessageHelper::setSuccessTitle('Telefone atualizado com sucesso.');
+        if (mb_strlen($phone) > 100) {
+            CMessageHelper::setErrorTitle('Telefone muito longo (máximo de 100 caracteres).');
+            $this->redirectTo('phones.list', ['usrgrpid' => $usrgrpid]);
+            return;
+        }
 
-        // Força o redirecionamento imediato via HTTP
-        header('Location: zabbix.php?action=phones.list&usrgrpid=' . $usrgrpid);
-        exit;
+        DBstart();
+
+        $old = DBfetch(DBselect('SELECT phone FROM module_plantao_phones WHERE userid = ' . zbx_dbstr($userid)));
+        $old_phone = $old ? $old['phone'] : null;
+
+        $ok = true;
+        if ($old_phone !== $phone) {
+            $ok = DBexecute(
+                'INSERT INTO module_plantao_phones (userid, phone) VALUES (' . zbx_dbstr($userid) . ', ' . zbx_dbstr($phone) . ')' .
+                ' ON CONFLICT (userid) DO UPDATE SET phone = EXCLUDED.phone'
+            );
+
+            $ok = $ok && $this->audit('phone', $old_phone === null ? 'add' : 'update', [
+                'usrgrpid'      => $usrgrpid,
+                'target_userid' => $userid,
+                'old_value'     => $old_phone ?? '',
+                'new_value'     => $phone
+            ]);
+        }
+
+        $ok = DBend($ok);
+
+        if ($ok) {
+            CMessageHelper::setSuccessTitle('Telefone atualizado com sucesso.');
+        }
+        else {
+            CMessageHelper::setErrorTitle('Não foi possível atualizar o telefone.');
+        }
+
+        $this->redirectTo('phones.list', ['usrgrpid' => $usrgrpid]);
     }
 }

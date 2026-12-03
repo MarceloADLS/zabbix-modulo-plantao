@@ -47,10 +47,11 @@ foreach ($data['users'] as $user) {
     $phone_input = (new CTextBox('phone', $user['phone']))
         ->setWidth(ZBX_TEXTAREA_MEDIUM_WIDTH);
 
-// Formulário individual de envio para a Action de salvamento
+    // Formulário individual de envio para a Action de salvamento.
+    // No Zabbix 7.x o frontend valida o _csrf_token gerado por action (o antigo 'sid' não tem efeito).
     $row_form = (new CForm('post'))
-        ->addVar('action', 'phones.save')
-        ->addVar('sid', CSessionHelper::get('sid')) // Injeta o token de sessão do Zabbix 7.4
+        ->setAction((new CUrl('zabbix.php'))->setArgument('action', 'phones.save')->getUrl())
+        ->addVar(CSRF_TOKEN_NAME, CCsrfTokenHelper::get('phones.save'))
         ->addVar('usrgrpid', $data['selected_group'])
         ->addVar('userid', $user['userid'])
         ->addItem($phone_input)

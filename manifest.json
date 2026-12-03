@@ -24,6 +24,10 @@
         },
         "phones.save": {
             "class": "PhonesSave"
+        },
+        "plantao.audit": {
+            "class": "PlantaoAudit",
+            "view": "plantao.audit"
         }
     }
 }

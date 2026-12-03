@@ -8,6 +8,10 @@ use Zabbix\Core\CModule,
     CMenu,
     CWebUser;
 
+/**
+ * As tabelas do módulo NÃO são criadas aqui: a classe CModule do Zabbix 7.4 não possui
+ * hooks de instalação/remoção. O DDL fica exclusivamente em install.sql (ver README).
+ */
 class Module extends CModule {
 
     public function init(): void {
@@ -23,38 +27,8 @@ class Module extends CModule {
                 ->setSubMenu((new CMenu())
                     ->add((new CMenuItem(_('Escala')))->setAction('plantao.list'))
                     ->add((new CMenuItem(_('Telefones')))->setAction('phones.list'))
+                    ->add((new CMenuItem(_('Histórico')))->setAction('plantao.audit'))
                 )
         );
-    }
-
-    public function onInstall(): void {
-        // Telefone de contato por técnico (userid é a chave única).
-        DBexecute(
-            'CREATE TABLE IF NOT EXISTS module_plantao_phones (' .
-            'userid BIGINT NOT NULL,' .
-            'phone VARCHAR(100) NOT NULL DEFAULT \'\',' .
-            'PRIMARY KEY (userid)' .
-            ')'
-        );
-
-        // Escala de plantão por equipe/dia/papel (principal ou reserva).
-        DBexecute(
-            'CREATE TABLE IF NOT EXISTS module_plantao_schedule (' .
-            'scheduleid SERIAL NOT NULL,' .
-            'usrgrpid BIGINT NOT NULL,' .
-            'userid BIGINT NOT NULL,' .
-            'role_type VARCHAR(20) NOT NULL,' .
-            'schedule_date DATE NOT NULL,' .
-            'created_by BIGINT NOT NULL DEFAULT 0,' .
-            'created_at INTEGER NOT NULL DEFAULT 0,' .
-            'PRIMARY KEY (scheduleid),' .
-            'CONSTRAINT module_plantao_schedule_uniq UNIQUE (usrgrpid, schedule_date, role_type)' .
-            ')'
-        );
-    }
-
-    public function onUninstall(): void {
-        DBexecute('DROP TABLE IF EXISTS module_plantao_schedule');
-        DBexecute('DROP TABLE IF EXISTS module_plantao_phones');
     }
 }
